@@ -87,6 +87,12 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      # A stale sibling requirement is wrong from the commit that leaves
+      # it. Checked only on the release tag, it would fail once the tag is
+      # public. No-op in a single-crate repo.
+      - name: Check the workspace siblings' required versions
+        run: scripts/check-sibling-reqs.sh
+
       # nextest does not run doctests, so this is its own step. The
       # crate keeps at least one doctest (the seed's `classify` has one),
       # which is what makes this step honest; delete the step if the

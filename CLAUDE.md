@@ -29,7 +29,8 @@ prek install --overwrite   # --overwrite replaces any legacy pre-commit hook
 ```
 
 Hooks mirror CI checks: fmt, clippy, check, nextest, doctest, deny, vet,
-and the skill version guard.
+the sibling-requirement check (`scripts/check-sibling-reqs.sh`, which
+needs `jq`), and the skill version guard.
 
 Before a session's first commit in a clone, it checks that
 `.git/hooks/pre-commit` exists and that its second line reads
@@ -163,10 +164,13 @@ step is not a no-op.
 5. Push: `git push origin main --tags`
 
 The tag triggers CI, which first checks the hand-written versions: a tag
-that no publishable crate's version matches fails the run, and so does a
-released crate that requires a workspace sibling at anything but the
-sibling's current version. Then, side by side, it checks each crate's
-semver against its latest crates.io release, builds and tests, and runs
+that no publishable crate's version matches fails the run, and so does
+any publishable crate that requires a workspace sibling at anything but
+the sibling's full current version (`0.4.1`, not `0.4`). The hook (on a
+commit that touches a `Cargo.toml`) and the `Lint` job (on every push
+and PR) run that second check first, so the tag's run is the backstop.
+Then, side by side, it checks each crate's semver against its latest
+crates.io release, builds and tests, and runs
 `cargo deny` and `cargo vet` on the tagged commit (by calling the shared
 `supply-chain.yml` that `security.yml` also calls). It publishes to
 crates.io only once all of them have passed, and creates a GitHub Release.
