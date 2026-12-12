@@ -135,13 +135,16 @@ a cargo bump touches disjoint files.
 
 **Protection waits until every required check has reported on `main`.**
 A required check that never reports holds every PR forever. The script
-reports any that has not reported on `main`'s HEAD on a line of its own,
-and `--apply` refuses to protect `main` until they all have. On a fresh
-repo the initial push's runs already satisfy it, so protection can go on
-at once. The hold and the turn-off are exempt, since they run only on
-pull requests and never report on `main`. The script checks their names
-against the workflow's jobs instead, since a renamed job would leave a
-required check that nothing reports.
+looks at the newest commit that a push to `main` ran CI on, which is not
+always HEAD: a `[skip ci]` commit runs nothing, and a scheduled run on
+HEAD runs only some of the jobs. Any required check missing there is
+reported on a line of its own, and `--apply` refuses to protect `main`
+until none is. On a fresh repo the initial push's runs already satisfy
+it, so protection can go on at once. The hold and the turn-off are
+exempt, since they run only on pull requests and never report on
+`main`. The script checks their names against the workflow's jobs
+instead, since a renamed job would leave a required check that nothing
+reports.
 
 ### Release-tag ruleset
 

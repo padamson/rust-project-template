@@ -389,22 +389,38 @@ fix_immutable_releases() { gh_set api -X PUT "repos/$repo/immutable-releases"; }
 
 # --- Every required check has something that reports it ----------------------
 # A required check that never reports holds every PR forever, so main is
-# protected only once each of them has reported on its HEAD. Main never
-# runs the auto-merge checks, so they are matched against the workflow's
-# job names instead: a renamed job would otherwise be required under a
-# name nothing reports.
-reported_on_main() {
-  gh api "repos/$repo/commits/main/check-runs?per_page=100" --jq '.check_runs[].name'
+# protected only once each of them has reported on the newest commit a
+# push to main ran CI on. That is often not HEAD, since a [skip ci] commit
+# runs nothing, and a scheduled or dispatched run on HEAD runs only some
+# of the jobs. No older commit stands in when it lacks a name, since an
+# older one may still carry a name a renamed job no longer reports. Main
+# never runs the auto-merge checks, so they are matched against the
+# workflow's job names instead, for the same reason.
+
+# Sets ci_sha to the newest commit a push run on main was made for (empty
+# when there is none) and ci_names to the name of every check run on it,
+# or returns 1 with $detail set.
+ci_runs_on_main() {
+  ci_sha=$(gh api "repos/$repo/actions/runs?branch=main&event=push&per_page=1" \
+    --jq '.workflow_runs[0].head_sha // empty' 2>&1) || { detail=$ci_sha; return 1; }
+  [ -n "$ci_sha" ] || return 0
+  ci_names=$(gh api "repos/$repo/commits/$ci_sha/check-runs?per_page=100" \
+    --jq '.check_runs[].name' 2>&1) || { detail=$ci_names; return 1; }
 }
 auto_merge_job_names() {
   if [ -f "$auto_merge_wf" ]; then sed -n 's/^    name: //p' "$auto_merge_wf"; fi
 }
 check_reported() {
-  local reported missing
-  reported=$(reported_on_main 2>&1) || { detail=$reported; return 2; }
-  missing=$(main_checks | missing_from "$reported")
+  local missing
+  ci_runs_on_main || return 2
+  if [ -z "$ci_sha" ]; then
+    detail="no push to main has run CI (none yet, or Actions is off); push main without [skip ci], or wait for the first push's runs to start"
+    return 1
+  fi
+  missing=$(main_checks | missing_from "$ci_names")
   if [ -n "$missing" ]; then
-    detail="never reported on main's HEAD: $missing; push main, or fix the list in this script"; return 1
+    detail="never reported on ${ci_sha:0:7}, the newest commit a push to main ran CI on: $missing; if its runs are still starting, wait and rerun, or fix the list in this script"
+    return 1
   fi
   missing=$(auto_merge_checks | missing_from "$(auto_merge_job_names)")
   [ -z "$missing" ] && return 0
