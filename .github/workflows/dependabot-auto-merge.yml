@@ -1,8 +1,9 @@
 name: Dependabot auto-merge
 
 # Dependabot opens PRs but never merges them. This enables auto-merge on
-# every Dependabot PR but one kind (a PR that edits this file, below) so it
-# merges once the required status checks pass. Applies to all update types
+# every Dependabot PR so it merges once the required status checks pass,
+# except a PR that edits this file or one whose latest push someone else
+# made (both below). Applies to all update types
 # (major, minor, patch); the status checks are the gate, so a bump that
 # breaks the build simply won't merge. Every job that should block a bump
 # must be a required status check.
@@ -33,6 +34,19 @@ name: Dependabot auto-merge
 # private key among them) already evaluated, before the job's first step,
 # so a check inside the merge job would come too late.
 #
+# GitHub keeps auto-merge on across later pushes by anyone with write
+# access, and the hold is not a required check, so a PR armed at one push
+# would still merge after a later push that edits this file, or after a
+# person's push. So a Dependabot PR stays armed only while its latest run
+# is a Dependabot push that passed the hold: the hold runs on every push to
+# a Dependabot PR, whoever made it, and the disarm job turns auto-merge off
+# whenever the hold did not pass or the push was not Dependabot's. The
+# merge job arms only the commit its hold checked, and reads the head again
+# after arming, so a run that finishes after a newer run's disarm cannot
+# leave the PR armed. The disarm is not a required check either: it runs
+# within a minute or so of the push, ahead of the required checks, but
+# nothing makes GitHub wait for it.
+#
 # Any action added anywhere in this file goes in dependabot.yml's
 # exclude-patterns too. Otherwise its bump joins the actions group, edits
 # this file, and either arrives in a group PR already set to auto-merge or
@@ -50,10 +64,10 @@ jobs:
     name: Hold a PR that edits this workflow
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Only Dependabot's own PRs, never anyone else's: Dependabot wrote the
-    # PR (the actor alone is whoever acted last) and made this push. The
-    # merge job needs this one, so it is skipped whenever this is.
-    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
+    # Every push to a PR Dependabot wrote, whoever made the push, so that a
+    # person's push still reaches the disarm job. Never anyone else's PR.
+    # The merge job needs this one, so it is skipped whenever this is.
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
     permissions:
       contents: read # list the PR's files
     steps:
@@ -94,9 +108,43 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
 
+  disarm:
+    name: Turn off auto-merge on a held PR
+    needs: hold
+    # On a Dependabot PR, any hold result but a pass (a failure, a
+    # cancellation, a timeout), and any push that was not Dependabot's.
+    if: ${{ always() && github.event.pull_request.user.login == 'dependabot[bot]' && (needs.hold.result != 'success' || github.actor != 'dependabot[bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # GitHub lets only those with write access turn auto-merge off, so the
+    # token gets contents as well as pull requests.
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # GITHUB_TOKEN, never the App's token: minting that would run the
+      # PR's own pin of create-github-app-token, which may be the bump being
+      # held. A PR that is not armed is left alone, and a failed `gh` call
+      # fails the step. A PR this turns off gets a red check of this name,
+      # like the hold's, saying it waits on a person.
+      - name: Turn off auto-merge if an earlier push armed it
+        run: |
+          armed="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+          if [ "$armed" = true ]; then
+            gh pr merge --disable-auto "$PR_URL"
+            echo "::error::Auto-merge was on from an earlier push and is now off. Review the PR and merge it by hand."
+            exit 1
+          fi
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+
   auto-merge:
     name: Enable auto-merge
     needs: hold
+    # Only a push Dependabot made (the actor is whoever acted last), and
+    # only once the hold has passed.
+    if: ${{ github.actor == 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -111,8 +159,28 @@ jobs:
           permission-pull-requests: write
           permission-workflows: write
 
+      # Arms only the commit the hold checked. A run that starts after a
+      # newer push (a delayed event, say) finds the head moved and arms
+      # nothing, leaving it to the newer push's run. A push that lands
+      # between the first read and the arm may have had its run's disarm go
+      # first, so the head is read again after arming, and a moved head
+      # turns auto-merge back off. --match-head-commit names the expected
+      # head to GitHub as well, but its docs do not say when that is checked.
       - name: Enable auto-merge (squash)
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          head="$(gh pr view "$PR_URL" --json headRefOid --jq '.headRefOid')"
+          if [ "$head" != "$HEAD_SHA" ]; then
+            echo "::notice::The PR's head has moved past the commit this run's hold checked, so the run for the newer push decides."
+            exit 0
+          fi
+          gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
+          head="$(gh pr view "$PR_URL" --json headRefOid --jq '.headRefOid')"
+          if [ "$head" != "$HEAD_SHA" ]; then
+            gh pr merge --disable-auto "$PR_URL"
+            echo "::error::The PR's head moved while this run armed it, so auto-merge is off again. Re-run the newest run of this workflow on the PR, or merge it by hand."
+            exit 1
+          fi
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}

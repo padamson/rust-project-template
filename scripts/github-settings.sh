@@ -65,7 +65,7 @@ if ! repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>&1); then
 fi
 
 # The jobs a PR runs that gate a merge. Semver preview, the full mutation
-# run and the auto-merge workflow's two jobs stay off on purpose (SETUP.md,
+# run and the auto-merge workflow's three jobs stay off on purpose (SETUP.md,
 # "Branch protection"). Skill version guard exists only while skills/ does.
 required_checks() {
   printf '%s\n' \
