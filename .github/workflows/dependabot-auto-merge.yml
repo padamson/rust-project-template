@@ -57,24 +57,29 @@ jobs:
     permissions:
       contents: read # list the PR's files
     steps:
-      # The files come from the event's own base and head SHAs, the commit
-      # this run's workflow was loaded from, not from the PR as it stands
-      # now: a force-push between the two would otherwise check the wrong
-      # commit. (`gh pr diff` reads the current head, and fails outright
-      # past GitHub's diff size limit.) Each value is assigned before it is
-      # tested, since bash -e does not stop on a command inside an `if`: a
-      # failed `gh` or `jq` call fails the step, and the tests hold on
-      # anything but a clean pass, so an odd value holds the PR rather than
-      # arming it. The compare lists at most 300 files, so a list that long
-      # may have left this one out and is held too. A renamed file counts
-      # under its old name as well. The failure is deliberate and not a
-      # required check: a red check of this name on the PR is what says it
-      # waits on a person.
+      # The files come from the event's own base and head SHAs, the PR's
+      # changes as of this event, not as the PR stands now: a force-push
+      # between the two would otherwise check the wrong commit. (`gh pr diff`
+      # reads the current head, and fails outright past GitHub's diff size
+      # limit.) Each value is assigned before it is tested, since bash -e
+      # does not stop on a command inside an `if`: a failed `gh` or `jq` call
+      # fails the step, and the tests hold on anything but a clean pass, so
+      # an odd value holds the PR rather than arming it. A compare that lists
+      # no files (an empty, null, or missing `files`) is held, since it would
+      # otherwise count none and find no edit. The compare lists at most 300
+      # files, so a list that long may have left this one out and is held
+      # too. A renamed file counts under its old name as well. The failure is
+      # deliberate and not a required check: a red check of this name on the
+      # PR is what says it waits on a person.
       - name: Fail when the PR edits dependabot-auto-merge.yml
         run: |
-          files="$(gh api "repos/$REPO/compare/$BASE_SHA...$HEAD_SHA" --jq '{count: (.files | length), names: [.files[] | .filename, (.previous_filename // empty)]}')"
+          files="$(gh api "repos/$REPO/compare/$BASE_SHA...$HEAD_SHA" --jq '{count: (.files | length), names: [(.files // [])[] | .filename, (.previous_filename // empty)]}')"
           count="$(jq '.count' <<<"$files")"
           edits="$(jq 'any(.names[]; . == ".github/workflows/dependabot-auto-merge.yml")' <<<"$files")"
+          if ! [ "$count" -gt 0 ]; then
+            echo "::error::The compare lists no files, so it cannot show whether this PR edits dependabot-auto-merge.yml. Review the PR and merge it by hand."
+            exit 1
+          fi
           if ! [ "$count" -lt 300 ]; then
             echo "::error::The compare lists 300 files, its limit, so it may leave out dependabot-auto-merge.yml. Review the PR and merge it by hand."
             exit 1
