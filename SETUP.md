@@ -258,8 +258,15 @@ GitHub's OIDC identity for this repo and this workflow. There is no
 ### Install tools
 
 ```bash
-cargo install cargo-nextest cargo-deny cargo-vet cargo-mutants cargo-semver-checks prek
+cargo install cargo-nextest cargo-deny cargo-mutants cargo-semver-checks prek
+cargo install --locked cargo-vet@~0.10
 ```
+
+cargo-vet stays on the minor that CI runs. CI installs cargo-vet through
+`supply-chain.yml` in `padamson/rust-ci-workflows`, and cargo-vet refuses
+an audit store written by a newer minor, so a local 0.11 would turn every
+push and release tag red. Move the `~0.10` only after that workflow's
+cargo-vet has moved and this repo's pin of it has followed.
 
 The sibling-requirement hook (`scripts/check-sibling-reqs.sh`) also needs
 `jq`, which macOS (15 and later) and the GitHub runners ship; elsewhere,
@@ -310,7 +317,9 @@ See the cargo-vet section below.
 
 Until `cargo vet init` has run, both the pre-commit `cargo vet` hook and
 the CI `Supply Chain Review` job print a skip message and pass, so the
-first commit and push of a new repo are not blocked on this section.
+first commit and push of a new repo are not blocked on this section. A
+release tag does not skip: its vet gate fails until `supply-chain/` is
+committed, so nothing publishes unvetted.
 
 After your first `cargo build`, initialize supply chain auditing:
 
