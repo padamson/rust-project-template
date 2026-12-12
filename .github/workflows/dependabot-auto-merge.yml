@@ -35,22 +35,24 @@ name: Dependabot auto-merge
 # so a check inside the merge job would come too late.
 #
 # GitHub keeps auto-merge on across later pushes by anyone with write
-# access, and the hold is not a required check, so a PR armed at one push
-# would still merge after a later push that edits this file, or after a
-# person's push. So a Dependabot PR stays armed only while its latest run
-# is a Dependabot push that passed the hold: the hold runs on every push to
-# a Dependabot PR, whoever made it, and the disarm job turns auto-merge off
-# whenever the hold did not pass or the push was not Dependabot's. The
-# merge job arms only the commit its hold checked, and reads the head again
-# after arming, so a run that finishes after a newer run's disarm cannot
-# leave the PR armed. The disarm is not a required check either: it runs
-# within a minute or so of the push, ahead of the required checks, but
-# nothing makes GitHub wait for it.
+# access, so a PR armed at one push would otherwise merge after a later
+# push that edits this file, or after a person's push. So a Dependabot PR
+# stays armed only while its latest run is a Dependabot push that passed
+# the hold: the hold runs on every push to a Dependabot PR, whoever made
+# it, and the disarm job turns auto-merge off whenever the hold did not
+# pass or the push was not Dependabot's. The merge job arms only the
+# commit its hold checked, and reads the head again after arming, so a run
+# that finishes after a newer run's disarm cannot leave the PR armed.
+#
+# The hold and the disarm are both required checks
+# (scripts/github-settings.sh), so GitHub waits for them on each new head
+# and a red one blocks the merge until someone with the admin bypass
+# merges by hand. A job skipped by its `if:` reports success, so neither
+# holds any other PR.
 #
 # Any action added anywhere in this file goes in dependabot.yml's
 # exclude-patterns too. Otherwise its bump joins the actions group, edits
-# this file, and either arrives in a group PR already set to auto-merge or
-# holds the whole group.
+# this file, and holds the whole group.
 #
 # Private repos on a free plan have no branch protection and no native
 # auto-merge; use the self-gating variant from rust-service-template there.
@@ -83,8 +85,8 @@ jobs:
       # otherwise count none and find no edit. The compare lists at most 300
       # files, so a list that long may have left this one out and is held
       # too. A renamed file counts under its old name as well. The failure is
-      # deliberate and not a required check: a red check of this name on the
-      # PR is what says it waits on a person.
+      # deliberate, and the check is required: a red check of this name on
+      # the PR blocks the merge and says it waits on a person.
       - name: Fail when the PR edits dependabot-auto-merge.yml
         run: |
           files="$(gh api "repos/$REPO/compare/$BASE_SHA...$HEAD_SHA" --jq '{count: (.files | length), names: [(.files // [])[] | .filename, (.previous_filename // empty)]}')"

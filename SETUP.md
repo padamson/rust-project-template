@@ -82,7 +82,10 @@ Rerun the script with `--apply` after any change to the required checks
 or the release tags: deleting the seed skill (it requires `Skill version
 guard` only while `skills/` exists), or adding a per-crate tag prefix to
 `release.yml` after converting to a workspace (it reads the patterns from
-that file).
+that file). Deleting `dependabot-auto-merge.yml` (for the self-gating
+variant, say) is one too, and there the rerun comes first, from the
+branch that deletes it: that PR never runs the hold or the turn-off, both
+required, so it would wait on them forever.
 
 The rest of this section is what the script sets and why. The script
 holds the values, so a change to them (a required check added or renamed)
@@ -91,8 +94,8 @@ GitHub gets.
 
 ### Branch protection on `main`
 
-**Every PR-triggered job is required.** The required checks are the
-entire merge gate for Dependabot: `dependabot-auto-merge.yml` enables
+**Every job that checks the change is required.** The required checks
+are the entire merge gate for Dependabot: `dependabot-auto-merge.yml` enables
 auto-merge on every Dependabot PR, and it merges the moment these are
 green. The push run on `main` afterwards tests the merged tree but cannot
 stop the merge. A job left off this list (Supply Chain Review is the
@@ -103,17 +106,22 @@ classic omission) means a bump merges with that job red.
 - `Test on ubuntu-latest`, `Test on macos-latest`, `Test on windows-latest`
 - `supply-chain / License & Dependency Check`, `supply-chain / Supply Chain Review`
 - `mutation / Mutation Testing (diff)`, `Skill version guard`
+- `Hold a PR that edits this workflow`, `Turn off auto-merge on a held PR`
 
 The `supply-chain /` and `mutation /` prefixes are the calling jobs in
 `security.yml`; the jobs themselves live in `padamson/rust-ci-workflows`.
 `semver-preview / Semver preview` stays off the list. It is the early
 warning for the release's semver gate, and on 0.x a deliberate breaking change turns it
 red until the release that bumps the version, which would block every
-merge in between. `dependabot-auto-merge.yml`'s three jobs, `Hold a PR
-that edits this workflow`, `Turn off auto-merge on a held PR` and `Enable
-auto-merge`, stay off too: they are the merge machinery, not checks on the
-change, and a red hold or turn-off is what marks a PR you merge by hand
-(Dependabot auto-merge, below).
+merge in between.
+
+The last two are `dependabot-auto-merge.yml`'s hold and turn-off.
+Required, they block the merge until they report on the PR's head, so a
+PR armed at an earlier push cannot merge first, and a red one blocks it
+until you merge by hand (Dependabot auto-merge, below). Each is skipped,
+which passes, on any PR Dependabot did not open, and the script requires
+them only while the workflow exists. Its third job, `Enable auto-merge`,
+stays off: it goes red until the merge App is set up.
 
 **"Require branches to be up to date" stays off** (`strict: false`).
 With it on, the second green Dependabot PR of the week is stale the moment
@@ -130,7 +138,10 @@ A required check that never reports holds every PR forever. The script
 reports any that has not reported on `main`'s HEAD on a line of its own,
 and `--apply` refuses to protect `main` until they all have. On a fresh
 repo the initial push's runs already satisfy it, so protection can go on
-at once.
+at once. The hold and the turn-off are exempt, since they run only on
+pull requests and never report on `main`. The script checks their names
+against the workflow's jobs instead, since a renamed job would leave a
+required check that nothing reports.
 
 ### Release-tag ruleset
 
@@ -191,8 +202,12 @@ workflow** check instead, and **Enable auto-merge** is skipped: a bump of
 the token action would otherwise run with the App's key before review.
 If an earlier push had already armed the PR, **Turn off auto-merge on a
 held PR** turns auto-merge off, since GitHub keeps it on across pushes.
-It does the same after a push you make to a Dependabot PR. Read the bump
-and merge it by hand. `dependabot.yml` keeps that action out
+It does the same after a push you make to a Dependabot PR. Both checks are
+required, so either one red blocks the merge: read the bump and merge it
+by hand, ticking the box that bypasses the branch rules (open to an admin,
+since the script leaves `enforce_admins` off). Without admin, a red
+turn-off after your own push clears by re-running that job: the PR is no
+longer armed, so it passes. `dependabot.yml` keeps that action out
 of the weekly actions group, so its bump arrives as a PR of its own and
 the rest of the week's action bumps still merge on their own.
 

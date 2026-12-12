@@ -78,9 +78,7 @@ updates:
     # except create-github-app-token, the one action dependabot-auto-merge.yml
     # runs. Its bump gets a PR of its own, which that workflow holds for a
     # hand merge from its first push. Inside the group it would hold every
-    # other bump with it, or join a group PR already set to auto-merge after
-    # an earlier push that bumped only other actions: the hold check is not
-    # required, so that PR would merge unreviewed.
+    # other bump with it.
     #
     # The padamson/rust-ci-workflows pin stays in the group and auto-merges,
     # though its required checks are the new shared workflows judging their

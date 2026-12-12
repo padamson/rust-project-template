@@ -22,7 +22,9 @@
 # admin changes, so a session does not get to make them. Setup, not a
 # standing tool: rerun it after a change to the required checks (the seed
 # skill deleted, a workspace conversion), and delete it with SETUP.md in
-# the release ceremony.
+# the release ceremony. Deleting dependabot-auto-merge.yml is one too, and
+# the rerun comes first, from that branch: the PR that deletes it never
+# runs the two checks that workflow adds to the list.
 set -euo pipefail
 
 usage() {
@@ -65,9 +67,16 @@ if ! repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>&1); then
 fi
 
 # The jobs a PR runs that gate a merge. Semver preview, the full mutation
-# run and the auto-merge workflow's three jobs stay off on purpose (SETUP.md,
-# "Branch protection"). Skill version guard exists only while skills/ does.
+# run and the auto-merge job stay off on purpose (SETUP.md, "Branch
+# protection").
 required_checks() {
+  main_checks
+  auto_merge_checks
+}
+
+# Required checks that also run on main. Skill version guard exists only
+# while skills/ does.
+main_checks() {
   printf '%s\n' \
     "MSRV Check" \
     "Lint" \
@@ -78,6 +87,18 @@ required_checks() {
     "supply-chain / Supply Chain Review" \
     "mutation / Mutation Testing (diff)"
   if [ -d skills ]; then echo "Skill version guard"; fi
+}
+
+# The auto-merge workflow's hold and turn-off, which run only on pull
+# requests (SETUP.md, "Branch protection"). Required only while the
+# workflow exists, or every PR would wait on them.
+auto_merge_wf=.github/workflows/dependabot-auto-merge.yml
+auto_merge_checks() {
+  if [ -f "$auto_merge_wf" ]; then
+    printf '%s\n' \
+      "Hold a PR that edits this workflow" \
+      "Turn off auto-merge on a held PR"
+  fi
 }
 
 # Every tag pattern release.yml triggers on, for the ruleset and the release
@@ -366,18 +387,28 @@ check_immutable_releases() {
 }
 fix_immutable_releases() { gh_set api -X PUT "repos/$repo/immutable-releases"; }
 
-# --- Required checks have all reported on main --------------------------------
+# --- Every required check has something that reports it ----------------------
 # A required check that never reports holds every PR forever, so main is
-# protected only once each of them has reported on its HEAD.
+# protected only once each of them has reported on its HEAD. Main never
+# runs the auto-merge checks, so they are matched against the workflow's
+# job names instead: a renamed job would otherwise be required under a
+# name nothing reports.
 reported_on_main() {
   gh api "repos/$repo/commits/main/check-runs?per_page=100" --jq '.check_runs[].name'
+}
+auto_merge_job_names() {
+  if [ -f "$auto_merge_wf" ]; then sed -n 's/^    name: //p' "$auto_merge_wf"; fi
 }
 check_reported() {
   local reported missing
   reported=$(reported_on_main 2>&1) || { detail=$reported; return 2; }
-  missing=$(required_checks | missing_from "$reported")
+  missing=$(main_checks | missing_from "$reported")
+  if [ -n "$missing" ]; then
+    detail="never reported on main's HEAD: $missing; push main, or fix the list in this script"; return 1
+  fi
+  missing=$(auto_merge_checks | missing_from "$(auto_merge_job_names)")
   [ -z "$missing" ] && return 0
-  detail="never reported on main's HEAD: $missing; push main, or fix the list in this script"; return 1
+  detail="no job in $auto_merge_wf is named: $missing; fix the list in this script"; return 1
 }
 
 # --- Branch protection on main --------------------------------------------------
@@ -409,7 +440,7 @@ fix_protection() {
   check_reported || rc=$?
   case $rc in
     0) ;;
-    1) detail="waits on the required checks to report on main (the line above)"; return 3 ;;
+    1) detail="waits on every required check to have something that reports it (the line above)"; return 3 ;;
     *) return 1 ;;
   esac
   checks=$(required_checks | sed 's|.*|{"context": "&"}|' | paste -sd, -)
@@ -458,7 +489,7 @@ run_item "CodeQL default setup" check_codeql fix_codeql async
 run_item "Ruleset \"$ruleset_name\" on release.yml's tags" check_ruleset fix_ruleset
 run_item "Environment \"$env_name\" deploys only release.yml's tags" check_environment fix_environment
 run_item "Immutable releases" check_immutable_releases fix_immutable_releases async
-run_item "Required checks have reported on main" check_reported ""
+run_item "Required checks: reported on main, or auto-merge jobs" check_reported ""
 run_item "Branch protection on main" check_protection fix_protection
 run_item "Merge App secrets (Dependabot)" check_app_secrets fix_app_secrets "${app_client_id:+force}"
 report manual "Merge App installed on this repo: the App's page > Install App (gh's token cannot read installations)"
