@@ -11,18 +11,18 @@ After creating a repo from this template, complete these steps.
 - [x] Tracked Claude Code sandbox settings (`.claude/settings.json`)
 - [x] An agent skill scaffold under `skills/` (hidden from installers until you ship it), with its version guard
 - [x] CHANGELOG scaffold
-- [x] CLAUDE.md with development commands
+- [x] AGENTS.md with development commands, and a CLAUDE.md that imports it for Claude Code
 
 ## Search and replace
 
-- [ ] Replace `my-project` with your project name in `Cargo.toml`, `README.md`, and `CLAUDE.md`
+- [ ] Replace `my-project` with your project name in `Cargo.toml`, `README.md`, and `AGENTS.md`
 - [ ] Replace `OWNER/REPO` with your GitHub path in `Cargo.toml` and `CHANGELOG.md`
 - [ ] Replace `Your Name` with your name in `Cargo.toml`, and `Paul Adamson` in `LICENSE-MIT`
 - [ ] Decide about `skills/my-project`: ship it under your crate's name, or delete it (see "Agent skill" below)
 - [ ] Update `description`, `categories`, and `keywords` in `Cargo.toml`
 - [ ] Update `README.md` with your project description and usage
-- [ ] Update `CLAUDE.md` with project-specific context
-- [ ] Strip `<!-- Template users: ... -->` and similar meta-comments from `README.md` and `CLAUDE.md` after the placeholder substitutions
+- [ ] Update `AGENTS.md` with project-specific context
+- [ ] Strip `<!-- Template users: ... -->` and similar meta-comments from `README.md` and `AGENTS.md` after the placeholder substitutions
 
 ## GitHub settings
 
@@ -470,7 +470,7 @@ Decide now:
   from the required checks.
 
 Skills of the tools this crate depends on are the other direction, and
-CLAUDE.md covers them: `npx skills add <owner>/<repo>` once per clone,
+AGENTS.md covers them: `npx skills add <owner>/<repo>` once per clone,
 content gitignored, pin tracked in `skills-lock.json`.
 
 ## Keeping `target/` under control
@@ -1390,7 +1390,7 @@ Only run this after every box above is checked and your first feature PR has mer
 3. Update the version in `Cargo.toml` to `X.Y.Z`.
 4. Remove this file and the settings script, which you won't need again,
    and the "GitHub settings" bullet under `## Manual checks` in
-   `CLAUDE.md`, which runs the script:
+   `AGENTS.md`, which runs the script:
    `git rm SETUP.md scripts/github-settings.sh`. Then check that nothing
    left in the tree points at either one. This prints nothing when
    nothing does; fix any line it finds (an edit under `skills/` also
