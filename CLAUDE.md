@@ -158,17 +158,18 @@ step is not a no-op.
 ## Release process
 
 1. Update version in `Cargo.toml`
-2. Update `CHANGELOG.md`
+2. Update `CHANGELOG.md` with a `## [X.Y.Z] - YYYY-MM-DD` section
 3. Commit: `git commit -m "Release vX.Y.Z"`
 4. Tag: `git tag vX.Y.Z`
 5. Push: `git push origin main --tags`
 
 The tag triggers CI, which first checks the hand-written versions: a tag
-that no publishable crate's version matches fails the run, and so does
-any publishable crate that requires a workspace sibling at anything but
-the sibling's full current version (`0.4.1`, not `0.4`). The hook (on a
+that no publishable crate's version matches fails the run, as does a
+`CHANGELOG.md` with no section for the tag's version, and so does any
+publishable crate that requires a workspace sibling at anything but the
+sibling's full current version (`0.4.1`, not `0.4`). The hook (on a
 commit that touches a `Cargo.toml`) and the `Lint` job (on every push
-and PR) run that second check first, so the tag's run is the backstop.
+and PR) run that last check first, so the tag's run is the backstop.
 Then, side by side, it checks each crate's semver against its latest
 crates.io release, builds and tests, and runs
 `cargo deny` and `cargo vet` on the tagged commit (by calling the shared
