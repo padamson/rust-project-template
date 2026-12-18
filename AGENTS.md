@@ -133,6 +133,12 @@ refactors, never on a schedule. Both come from `security.yml`'s
 The CI diff job computes its own diff and runs `cargo mutants --in-diff`
 directly, not this script.
 
+A push that `[skip ci]` skipped is recovered with `gh workflow run
+test.yml --ref main`, which mutates nothing. The next push's diff job
+starts past the skipped commit, and the sweep never runs on its own, so
+when the skipped push changed Rust source, also run `gh workflow run
+security.yml --ref main`.
+
 Scope the baseline with `.cargo/mutants.toml`, which ships live (a
 `.mutants.toml` at the repo root is ignored silently); `--in-diff`
 narrows from there.
