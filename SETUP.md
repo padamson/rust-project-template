@@ -1405,7 +1405,18 @@ Only run this after every box above is checked and your first feature PR has mer
    git tag vX.Y.Z
    git push origin main --tags
    ```
-6. Watch the Release workflow. On success, verify end-to-end:
+6. Watch the Release workflow. On success, verify end-to-end that the
+   released version installs or builds from crates.io. For a crate that
+   ships a binary, install it and check the version it prints:
    ```bash
-   cargo install <crate> && <crate> --version
+   cargo install --locked <crate>@X.Y.Z && <crate> --version
    ```
+   A library has nothing to install (`cargo install` says it "is only for
+   installing programs"), so build a scratch crate against it instead.
+   The `unused dependency` warning is expected:
+   ```bash
+   cd "$(mktemp -d "${TMPDIR:-/tmp}/release-check.XXXXXX")" && cargo new --lib --quiet check && cd check && cargo add <crate>@=X.Y.Z && cargo build
+   ```
+   Either one failing with "could not be found in registry index" a
+   minute after the publish usually means the index has not caught up;
+   run it again before looking further.
