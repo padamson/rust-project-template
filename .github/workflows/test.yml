@@ -22,27 +22,19 @@ jobs:
     # The pre-commit hook of the same name is per-clone and opt-in, so a
     # hookless clone or a `--no-verify` commit would ship a skill edit
     # without the version bump installed consumers key their updates on.
-    # Same script, run against the PR base or the tip before the push.
+    # Same script as the hook, from rust-ci-workflows, run against the PR
+    # base or the tip before the push. A push with no reachable base (first
+    # push, manual run) passes; a pull request whose base does not resolve
+    # fails.
+    # The guard reads local history only, so the checkout keeps no token in
+    # `.git/config` for the remote step to find.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Compute diff base
-        id: base
-        uses: ./.github/actions/diff-base
-
-      # The script treats an unusable ref as an error; skipping when there
-      # is nothing to compare against is this job's call, not the script's.
-      - name: Check the skill version against the base
-        env:
-          BASE: ${{ steps.base.outputs.ref }}
-        run: |
-          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            echo "No reachable base (first push, manual run, or rewritten history); nothing to compare."
-            exit 0
-          fi
-          scripts/check-skill-version-bumped.sh --base "$BASE"
+      - uses: padamson/rust-ci-workflows/actions/skill-version@04eefc27b486043d6461601f7d8ce8d99e774efb # v0.4.0
 
   msrv:
     name: MSRV Check

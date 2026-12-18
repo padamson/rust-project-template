@@ -472,10 +472,10 @@ Decide now:
   echo '!/.claude/skills/<name>' >> .gitignore
   ```
 
-- [ ] **Don't ship one.** Delete `skills/`,
-  `scripts/check-skill-version-bumped.sh`, the `skill-version-bumped`
-  hook in `.pre-commit-config.yaml`, the `skill-version` job in
-  `test.yml`, and the "Agent skill" block in `README.md`, then rerun
+- [ ] **Don't ship one.** Delete `skills/`, the `rust-ci-workflows`
+  entry (the `skill-version-bumped` hook) in `.pre-commit-config.yaml`,
+  the `skill-version` job in `test.yml`, and the "Agent skill" block in
+  `README.md`, then rerun
   `gh repo-settings --apply` to drop `Skill version guard` from the
   required checks.
 
