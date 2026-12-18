@@ -45,7 +45,7 @@ name: Dependabot auto-merge
 # that finishes after a newer run's disarm cannot leave the PR armed.
 #
 # The hold and the disarm are both required checks
-# (scripts/github-settings.sh), so GitHub waits for them on each new head
+# (.github/repo-settings.json), so GitHub waits for them on each new head
 # and a red one blocks the merge until someone with the admin bypass
 # merges by hand. A job skipped by its `if:` reports success, so neither
 # holds any other PR.

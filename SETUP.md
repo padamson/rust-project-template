@@ -26,26 +26,31 @@ After creating a repo from this template, complete these steps.
 
 ## GitHub settings
 
-`scripts/github-settings.sh` sets the repository settings no file in the
-tree can carry, and reports what it could not set. Run it from your own
-terminal. In a Claude Code session every `gh` call inside it runs
-sandboxed and fails, on purpose: these are admin changes to the repo, so
-a session does not get to make them. It needs admin on the repo and a
-`gh` token with the `repo` scope (`gh auth login`'s default); no extra
-scope.
+The `gh repo-settings` extension
+([padamson/gh-repo-settings](https://github.com/padamson/gh-repo-settings))
+sets the repository settings no file in the tree can carry, and reports
+what it could not set. It reads this repo's required checks and merge
+options from `.github/repo-settings.json`. Run it from your own terminal.
+In a Claude Code session every `gh` call inside it runs sandboxed and
+fails, on purpose: these are admin changes to the repo, so a session does
+not get to make them. It needs `jq`, admin on the repo, and a `gh` token
+with the `repo` scope (`gh auth login`'s default); no extra scope.
 
 ```bash
-./scripts/github-settings.sh              # report, change nothing
-./scripts/github-settings.sh --apply      # set whatever is off
-./scripts/github-settings.sh --apply \
+gh extension install padamson/gh-repo-settings   # once per machine
+gh repo-settings              # report, change nothing
+gh repo-settings --apply      # set whatever is off
+gh repo-settings --apply \
     --app-client-id <id> --app-key <app>.private-key.pem
-                                          # also write the merge App's secrets
+                              # also write the merge App's secrets
 ```
 
 It prints one line per setting: `ok`, `set` (changed by this run),
 `DRIFT`, `FAILED`, `UNREAD` (`gh` could not read it, so never counted as
-drift), or `manual` (no API it can use). It exits 0 when nothing is
-`DRIFT`, `FAILED` or `UNREAD`.
+drift), `n/a` (GitHub does not offer it on this repo's plan), or `manual`
+(no API it can use). It exits 0 when nothing is `DRIFT`, `FAILED`, or
+`UNREAD`. `gh extension upgrade repo-settings` moves it to the newest
+release.
 
 - [ ] **Create the merge App** (one App serves every repo you own; skip
   this if you have it). **Settings > Developer settings > GitHub Apps >
@@ -58,9 +63,10 @@ drift), or `manual` (no API it can use). It exits 0 when nothing is
   generate a new private key and save the `.pem`. A key belongs to the
   App, not to a repo, and mints tokens for every repo the App is installed
   on.
-- [ ] **Run the script with `--apply` and the App's flags**, then once
-  more with no flags. A pass is exit 0 with only `ok` and `manual` lines.
-- [ ] **Turn on Dependabot malware alerts**, which the script cannot
+- [ ] **Run `gh repo-settings --apply` with the App's flags**, then once
+  more with no flags. A pass is exit 0 with only `ok`, `manual`, and (on
+  a private repo) `n/a` lines.
+- [ ] **Turn on Dependabot malware alerts**, which the extension cannot
   reach: **Settings > Security and quality > Advanced Security >
   Dependabot > Malware alerts**.
 - [ ] **Delete the local `.pem`** once the secret is set. Don't delete the
@@ -68,8 +74,8 @@ drift), or `manual` (no API it can use). It exits 0 when nothing is
   that key as its secret, and deleting it breaks auto-merge in all of
   them. An App holds several keys at once, so generating one for each repo
   you set up means you never need an old `.pem` back. To retire a key on purpose, set the new one as the secret in every repo
-  first (the script with `--apply` and the App's flags writes the secrets
-  even when they exist), then delete the old one.
+  first (`gh repo-settings --apply` with the App's flags writes the
+  secrets even when they exist), then delete the old one.
 - [ ] **Never add the App to the branch protection bypass list.** Its
   merges would then skip the required checks.
 - [ ] **Prove it.** With Dependabot security updates on and an advisory
@@ -78,19 +84,22 @@ drift), or `manual` (no API it can use). It exits 0 when nothing is
   `merged_by` should be the App's bot, and its merge commit should have
   the full set of push runs on `main`.
 
-Rerun the script with `--apply` after any change to the required checks
-or the release tags: deleting the seed skill (it requires `Skill version
-guard` only while `skills/` exists), or adding a per-crate tag prefix to
-`release.yml` after converting to a workspace (it reads the patterns from
-that file). Deleting `dependabot-auto-merge.yml` (for the self-gating
-variant, say) is one too, and there the rerun comes first, from the
-branch that deletes it: that PR never runs the hold or the turn-off, both
-required, so it would wait on them forever.
+Rerun `gh repo-settings --apply` after any change to the required checks
+or the release tags: a CI job added, renamed, or removed (edit its name
+in `.github/repo-settings.json` first), deleting the seed skill (the
+config requires `Skill version guard` only while `skills/` exists), or
+adding a per-crate tag prefix to `release.yml` after converting to a
+workspace (the extension reads the patterns from that file). Deleting
+`dependabot-auto-merge.yml` (for the self-gating variant, say) is one
+too, and there the rerun comes first, from the branch that deletes it:
+that PR never runs the hold or the turn-off, both required, so it would
+wait on them forever.
 
-The rest of this section is what the script sets and why. The script
-holds the values, so a change to them (a required check added or renamed)
-is made there; if this section and the script disagree, the script is what
-GitHub gets.
+The rest of this section is what the extension sets and why.
+`.github/repo-settings.json` holds the required checks and merge
+options, so a change to them (a required check added or renamed) is made
+there; if this section and that file disagree, the file is what GitHub
+gets.
 
 ### Branch protection on `main`
 
@@ -119,9 +128,10 @@ The last two are `dependabot-auto-merge.yml`'s hold and turn-off.
 Required, they block the merge until they report on the PR's head, so a
 PR armed at an earlier push cannot merge first, and a red one blocks it
 until you merge by hand (Dependabot auto-merge, below). Each is skipped,
-which passes, on any PR Dependabot did not open, and the script requires
-them only while the workflow exists. Its third job, `Enable auto-merge`,
-stays off: it goes red until the merge App is set up.
+which passes, on any PR Dependabot did not open, and
+`.github/repo-settings.json` requires them only while the workflow
+exists. Its third job, `Enable auto-merge`, stays off: it goes red until
+the merge App is set up.
 
 **"Require branches to be up to date" stays off** (`strict: false`).
 With it on, the second green Dependabot PR of the week is stale the moment
@@ -134,7 +144,7 @@ on `Cargo.lock` and get rebased and re-tested, and an actions bump beside
 a cargo bump touches disjoint files.
 
 **Protection waits until every required check has reported on `main`.**
-A required check that never reports holds every PR forever. The script
+A required check that never reports holds every PR forever. The extension
 looks at the newest commit that a push to `main` ran CI on, which is not
 always HEAD: a `[skip ci]` commit runs nothing, and a scheduled run on
 HEAD runs only some of the jobs. Any required check missing there is
@@ -142,7 +152,7 @@ reported on a line of its own, and `--apply` refuses to protect `main`
 until none is. On a fresh repo the initial push's runs already satisfy
 it, so protection can go on at once. The hold and the turn-off are
 exempt, since they run only on pull requests and never report on
-`main`. The script checks their names against the workflow's jobs
+`main`. The extension checks their names against the workflow's jobs
 instead, since a renamed job would leave a required check that nothing
 reports.
 
@@ -160,7 +170,7 @@ still works through the admin bypass.
 ### Release environment
 
 `release.yml`'s publish job runs in an environment named `release`, and
-the script lets only tags matching `on.push.tags` deploy to it (no
+the extension lets only tags matching `on.push.tags` deploy to it (no
 branches). The crates.io trusted publisher checks the repository and the
 workflow's filename, not the ref a run came from, and the App's Workflows
 permission lets it push a branch carrying its own `release.yml`, one that
@@ -170,17 +180,17 @@ names the environment and its deployment policy refuses it, or leaves the
 environment out and gets a token crates.io refuses, because the publisher
 names `release` (crates.io Trusted Publishing, below). The App can change
 neither the environment nor the ruleset: both need admin. Name the
-environment in the publisher only once the script reports it `ok`: a run
+environment in the publisher only once the extension reports it `ok`: a run
 that names an environment GitHub does not have creates it open to every
 branch.
 
 To approve each publish by hand, add required reviewers to the
-environment (**Settings > Environments > release**). The script keeps
+environment (**Settings > Environments > release**). The extension keeps
 reviewers and a wait timer set there.
 
 ### Immutable releases
 
-The script turns on immutable releases. A published release then takes
+The extension turns on immutable releases. A published release then takes
 no new assets and loses none, and its tag can't be moved or deleted, so
 an archive someone downloaded and verified against its attestation stays
 the one at that URL. `release.yml` is built for this: each build job
@@ -208,13 +218,13 @@ held PR** turns auto-merge off, since GitHub keeps it on across pushes.
 It does the same after a push you make to a Dependabot PR. Both checks are
 required, so either one red blocks the merge: read the bump and merge it
 by hand, ticking the box that bypasses the branch rules (open to an admin,
-since the script leaves `enforce_admins` off). Without admin, a red
+since the extension leaves `enforce_admins` off). Without admin, a red
 turn-off after your own push clears by re-running that job: the PR is no
 longer armed, so it passes. `dependabot.yml` keeps that action out
 of the weekly actions group, so its bump arrives as a PR of its own and
 the rest of the week's action bumps still merge on their own.
 
-The script turns on **Allow auto-merge** (with it off, the workflow's `gh
+The extension turns on **Allow auto-merge** (with it off, the workflow's `gh
 pr merge --auto` fails and nothing merges) and **Automatically delete
 head branches**. It sets the App's Client ID and private key as
 **Dependabot secrets**, not Actions secrets, because a Dependabot-triggered
@@ -226,7 +236,7 @@ all of them; a repo with outside collaborators gets its own App.
 
 ### Code security
 
-The script turns on private vulnerability reporting, Dependabot alerts,
+The extension turns on private vulnerability reporting, Dependabot alerts,
 Dependabot security updates, CodeQL default setup, secret scanning, and
 push protection. Issues stay on, since the advisory monitor files its
 tracking issue there.
@@ -466,8 +476,8 @@ Decide now:
   `scripts/check-skill-version-bumped.sh`, the `skill-version-bumped`
   hook in `.pre-commit-config.yaml`, the `skill-version` job in
   `test.yml`, and the "Agent skill" block in `README.md`, then rerun
-  `./scripts/github-settings.sh --apply` to drop `Skill version guard`
-  from the required checks.
+  `gh repo-settings --apply` to drop `Skill version guard` from the
+  required checks.
 
 Skills of the tools this crate depends on are the other direction, and
 AGENTS.md covers them: `npx skills add <owner>/<repo>` once per clone,
@@ -1388,15 +1398,14 @@ Only run this after every box above is checked and your first feature PR has mer
    - Change `[Unreleased]` to `https://github.com/OWNER/REPO/compare/vX.Y.Z...HEAD`.
    - Add `[X.Y.Z]: https://github.com/OWNER/REPO/releases/tag/vX.Y.Z`.
 3. Update the version in `Cargo.toml` to `X.Y.Z`.
-4. Remove this file and the settings script, which you won't need again,
-   and the "GitHub settings" bullet under `## Manual checks` in
-   `AGENTS.md`, which runs the script:
-   `git rm SETUP.md scripts/github-settings.sh`. Then check that nothing
-   left in the tree points at either one. This prints nothing when
-   nothing does; fix any line it finds (an edit under `skills/` also
-   bumps that skill's `metadata.version`):
+4. Remove this file, which you won't need again: `git rm SETUP.md`. Keep
+   `.github/repo-settings.json`, which `gh repo-settings` reads whenever
+   the required checks change. Then check that nothing left in the tree
+   points at this file. This prints nothing when nothing does; fix any
+   line it finds (an edit under `skills/` also bumps that skill's
+   `metadata.version`):
    ```bash
-   git grep -n -e SETUP -e github-settings -- ':!CHANGELOG.md'
+   git grep -n -e SETUP -- ':!CHANGELOG.md'
    ```
 5. Commit, tag, push:
    ```bash
