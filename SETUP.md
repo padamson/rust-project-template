@@ -296,9 +296,9 @@ an audit store written by a newer minor, so a local 0.11 would turn every
 push and release tag red. Move the `~0.10` only after that workflow's
 cargo-vet has moved and this repo's pin of it has followed.
 
-The sibling-requirement hook (`scripts/check-sibling-reqs.sh`) also needs
-`jq`, which macOS (15 and later) and the GitHub runners ship; elsewhere,
-install it from your package manager.
+The sibling-requirement hook (`sibling-reqs`, from rust-ci-workflows)
+also needs `jq`, which macOS (15 and later) and the GitHub runners ship;
+elsewhere, install it from your package manager.
 
 If any `cargo install` fails with a rustc version mismatch (`requires rustc X.Y.Z or newer, while the currently active rustc version is ...`), run `rustup update stable` — or run `cargo install` from outside any directory containing a `rust-toolchain.toml` override. `cargo install` uses the *active* toolchain, which is directory-scoped when a toolchain file is present in the working tree.
 
@@ -472,9 +472,10 @@ Decide now:
   echo '!/.claude/skills/<name>' >> .gitignore
   ```
 
-- [ ] **Don't ship one.** Delete `skills/`, the `rust-ci-workflows`
-  entry (the `skill-version-bumped` hook) in `.pre-commit-config.yaml`,
-  the `skill-version` job in `test.yml`, and the "Agent skill" block in
+- [ ] **Don't ship one.** Delete `skills/`, the `skill-version-bumped`
+  hook in `.pre-commit-config.yaml` (keep its `rust-ci-workflows` entry,
+  which also runs `sibling-reqs`), the `skill-version` job in
+  `test.yml`, and the "Agent skill" block in
   `README.md`, then rerun
   `gh repo-settings --apply` to drop `Skill version guard` from the
   required checks.
@@ -546,7 +547,7 @@ a proc-macro crate, a separate binary), not before.
    archives and picks the CHANGELOG section for the release notes. Every
    publishable crate, including one the tag does not release, must
    require its workspace siblings at their full current versions
-   (`version = "0.4.1"`, not `"0.4"`). `scripts/check-sibling-reqs.sh`
+   (`version = "0.4.1"`, not `"0.4"`). rust-ci-workflows' `sibling-reqs`
    checks that from a pre-commit hook and the `Lint` job, so the commit
    that bumps a crate and leaves a dependent's line alone fails, and
    again on the tag, where a stale line fails the release before it

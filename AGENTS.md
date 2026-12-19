@@ -29,8 +29,9 @@ prek install --overwrite   # --overwrite replaces any legacy pre-commit hook
 ```
 
 Hooks mirror CI checks: fmt, clippy, check, nextest, doctest, deny, vet,
-the sibling-requirement check (`scripts/check-sibling-reqs.sh`, which
-needs `jq`), and the skill version guard.
+and, from `padamson/rust-ci-workflows`, the sibling-requirement check
+(`sibling-reqs`, which needs `jq`) and the skill version guard
+(`skill-version-bumped`).
 
 Before a session's first commit in a clone, it checks that
 `.git/hooks/pre-commit` exists and that its second line reads

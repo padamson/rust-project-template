@@ -82,9 +82,11 @@ updates:
     #
     # The padamson/rust-ci-workflows pins stay in the group and auto-merge,
     # though their required checks are the new shared workflows judging
-    # their own bump. Those workflows and the `skill-version` step in
-    # test.yml get no secrets and a read-only token, so a bad release could
-    # weaken a gate but not reach the App's key.
+    # their own bump. Those workflows, the `skill-version` and
+    # `sibling-reqs` steps in test.yml, and the `sibling-reqs` step in
+    # release.yml's `Release references` job get no secrets and a
+    # read-only token, so a bad release could weaken a gate but not reach
+    # the App's key.
     # The review happens once, in rust-ci-workflows, whose Dependabot PRs
     # merge by hand and whose release tags only an admin can push.
     groups:
