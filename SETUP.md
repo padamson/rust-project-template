@@ -213,6 +213,12 @@ reminder, not a block. A Dependabot PR that edits
 `dependabot-auto-merge.yml` itself shows a red **Hold a PR that edits this
 workflow** check instead, and **Enable auto-merge** is skipped: a bump of
 the token action would otherwise run with the App's key before review.
+The same check goes red on a pre-commit bump of any hook but
+cargo-lockpatrol's and rust-ci-workflows': a hook runs on your machine,
+outside the Claude Code sandbox, so only a publisher whose release tags
+only an admin can push is trusted to merge on its own. To trust another,
+add its URL to the `hooks` group's patterns in `dependabot.yml` and to the
+list in the hold job's `case`, in one commit.
 If an earlier push had already armed the PR, **Turn off auto-merge on a
 held PR** turns auto-merge off, since GitHub keeps it on across pushes.
 It does the same after a push you make to a Dependabot PR. Both checks are
